@@ -110,6 +110,9 @@
 > [!NOTE]
 > 配置了仓库 Secrets `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`（可选 `KEY_PASSWORD`）时使用你自己的密钥签名；否则每次运行临时生成一个调试密钥，产物无法覆盖安装官方应用。
 
+> [!NOTE]
+> 如果最终 APK **≥ 2GiB**，Release 中的文件会像 Downloader 一样自动按 2046MiB 分割为 `.part00`、`.part01`…… 请下载所有分片后在本地合并：`cat <name>.apk.part* > <name>.apk` (Linux/macOS) 或 `copy /b <name>.apk.part* <name>.apk` (Windows)。Artifact 中始终是完整、未分割的 APK。
+
 ### 💻 System Test 系统测试
 
 打印 GitHub Actions Runner 的系统信息：`lscpu`、`whoami`、`id`、`uname -a`、`free -h`、`df -h`、`tree /home` 以及 `neofetch`。用来查看 Runner 当前的硬件配置很方便。无需任何输入。

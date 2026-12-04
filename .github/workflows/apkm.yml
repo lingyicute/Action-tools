@@ -161,9 +161,27 @@ jobs:
           [ -n "${SAFE_NAME}" ] || SAFE_NAME="app"
           FILE="${SAFE_NAME}-run${RUN_NUMBER}.apk"
           mv final.apk "${FILE}"
+          # 校验和对「完整 APK」计算；分片后用户合并回来应与它一致
           SHA256="$(sha256sum "${FILE}" | cut -d' ' -f1)"
           SIZE="$(du -h "${FILE}" | cut -f1)"
           APKEDITOR_INFO="$(head -n 1 apkeditor-version.txt || true)"
+
+          # 与 Downloader 一致：>= 2GiB 时按 2046MiB 切片，绕开 GitHub Release 单文件 2GiB 上限。
+          # Release 要上传的文件统一放在 release-files/ 里：不分片时是原文件的硬链接，
+          # 分片时是 ${FILE}.part00、${FILE}.part01 ...；完整 APK 仍留在 work/ 里供 Artifact 备份。
+          mkdir -p release-files
+          FILE_SIZE="$(stat -c%s "${FILE}")"
+          LIMIT=$((2 * 1024 * 1024 * 1024))
+          if [ "${FILE_SIZE}" -ge "${LIMIT}" ]; then
+            echo "文件大小为 ${FILE_SIZE} 字节，大于等于 2GiB，开始分割..."
+            split -b 2046M -d -a 2 "${FILE}" "release-files/${FILE}.part"
+            SPLIT=true
+          else
+            echo "文件大小为 ${FILE_SIZE} 字节，小于 2GiB，无需分割。"
+            ln "${FILE}" "release-files/${FILE}"
+            SPLIT=false
+          fi
+          ls -lh release-files
 
           {
             echo "Repacked from APKM by [APKEditor](https://github.com/REAndroid/APKEditor)."
@@ -175,10 +193,22 @@ jobs:
             echo "- extractNativeLibs: \`${EXTRACT_NATIVE_LIBS}\`"
             echo "- Tool: \`${APKEDITOR_INFO}\`"
             echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            if [ "${SPLIT}" = "true" ]; then
+              echo
+              echo "> [!Tip]"
+              echo ">"
+              echo "> APK 大于等于 2GiB，已被分割为多个 \`.part\` 文件。请下载**所有**分片后在本地合并 (merge all parts locally):"
+              echo ">"
+              echo "> - Linux/macOS: \`cat ${FILE}.part* > ${FILE}\`"
+              echo "> - Windows: \`copy /b ${FILE}.part* ${FILE}\`"
+              echo ">"
+              echo "> 合并后可用上面的 SHA-256 校验。"
+            fi
           } > release-notes.md
 
           echo "file=work/${FILE}" >> "$GITHUB_OUTPUT"
           echo "name=${FILE}" >> "$GITHUB_OUTPUT"
+          echo "split=${SPLIT}" >> "$GITHUB_OUTPUT"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
@@ -198,7 +228,14 @@ jobs:
             echo "Release ${TAG} already exists (re-run), deleting it first."
             gh release delete "${TAG}" --repo "${GITHUB_REPOSITORY}" --cleanup-tag --yes
           fi
-          gh release create "${TAG}" "${{ steps.prep.outputs.file }}" \
+          # 上传 release-files/ 下的全部文件（未分片 = 单个 APK，分片 = 全部 .part）
+          shopt -s nullglob
+          assets=(work/release-files/*)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::error::work/release-files/ 是空的，没有任何文件可以发布"
+            exit 1
+          fi
+          gh release create "${TAG}" "${assets[@]}" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
             --title "Run #${RUN_NUMBER} - ${{ steps.prep.outputs.name }}" \

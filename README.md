@@ -110,6 +110,9 @@ Downloads an `.apkm` bundle (base + split APKs), merges it into one standalone A
 > [!NOTE]
 > Signing uses your own key when the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` and `KEY_ALIAS` (plus optional `KEY_PASSWORD`) are set. Otherwise a throwaway debug key is generated on every run, so the result cannot be installed as an update over the official app.
 
+> [!NOTE]
+> If the final APK is **≥ 2GiB**, the Release assets are automatically split into 2046MiB `.part00`, `.part01`, … files (same as the Downloader). Download all parts and merge them locally with `cat <name>.apk.part* > <name>.apk` (Linux/macOS) or `copy /b <name>.apk.part* <name>.apk` (Windows). The Artifact always contains the complete, unsplit APK.
+
 ### 💻 System Test
 
 Prints system information about the GitHub Actions runner: `lscpu`, `whoami`, `id`, `uname -a`, `free -h`, `df -h`, `tree /home`, and `neofetch`. Useful for checking the runner's current hardware specs. No inputs needed.
